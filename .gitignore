@@ -1,0 +1,7 @@
+.DS_Store
+node_modules/
+playwright-report/
+playwright-report-local/
+playwright-report-local-wikipedia/
+test-results/
+.cache/
