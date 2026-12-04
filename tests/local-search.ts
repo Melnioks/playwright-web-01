@@ -39,7 +39,7 @@ export async function serveLocalSearch(
       case 'GET /search':
         content = `
           ${searchForm(url.searchParams.get('q') ?? '')}
-          <main>
+          <main id="rso">
             <section data-text-ad>
               <a href="/goto?url=sponsored">
                 <h3>Automation</h3><span>Wikipedia https://en.wikipedia.org › wiki</span>
@@ -49,6 +49,9 @@ export async function serveLocalSearch(
               <h3>Automation</h3><span>Wikipedia https://es.wikipedia.org › wiki</span>
             </a>
             <a href="/goto?url=video-game">
+              <h3>Automation (video game)</h3><span>Wikipedia https://en.wikipedia.org › wiki</span>
+            </a>
+            <a href="/url?q=https://en.wikipedia.org/wiki/Automation_(video_game)">
               <h3>Automation (video game)</h3><span>Wikipedia https://en.wikipedia.org › wiki</span>
             </a>
             <a href="/goto?url=english-article">

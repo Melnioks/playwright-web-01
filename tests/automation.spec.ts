@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { localSearchOrigin, serveLocalSearch } from './local-search';
 import { googleBlockMessage, web01Page } from './web-01-page';
+import { test } from './web-01-test';
 
 const query = 'automation';
 const article = {
@@ -9,74 +10,84 @@ const article = {
 };
 const millFact = /\bflour\s+mill\s+was\s+developed\s+by\s+Oliver\s+Evans\s+in\s+1785,\s+(?:making\s+it|becoming)\s+the\s+first\s+(?:completely|fully)\s+automated\s+industrial\s+process\b/i;
 
-if (process.env.WEB_01_KEEP_BLOCK_PAGE === '1') {
-  test.afterEach(async ({ page }, testInfo) => {
-    if (testInfo.error?.message?.includes(googleBlockMessage) && !page.isClosed()) {
-      console.log('WEB-01: заблокировано Google. Окно Chromium оставлено открытым.');
-      await page.waitForEvent('close', { timeout: 0 });
-    }
-  });
-}
+test.afterEach(async ({ page, keepBlockedPage }, testInfo) => {
+  if (keepBlockedPage && testInfo.error?.message?.includes(googleBlockMessage) && !page.isClosed()) {
+    console.log('WEB-01: Google blocked the request. The Chromium window will stay open.');
+    await page.waitForEvent('close', { timeout: 0 });
+  }
+});
 
-test('WEB-01 — поиск Google и проверка факта в Wikipedia', async ({ page }, testInfo) => {
-  const localRun = process.env.WEB_01_LOCAL === '1';
-  if (localRun) {
+test('WEB-01 — Google search and Wikipedia fact check', async ({ page, mockData, captchaWaitMs }, testInfo) => {
+  if (mockData) {
     await serveLocalSearch(page.context(), article);
   }
-  const search = web01Page(page);
+  const search = web01Page(page, captchaWaitMs);
 
-  await test.step('Открыть Google и обработать согласие на cookies', async () => {
-    await search.open(localRun ? localSearchOrigin : 'https://www.google.com');
-    await expect.poll(async () => {
+  async function waitForSearchState(isReady: () => Promise<boolean>, message: string, timeout?: number) {
+    // Keep the manual CAPTCHA wait outside each short assertion timeout.
+    while (true) {
+      let blocked = false;
+      await expect.poll(async () => {
+        blocked = await search.isGoogleBlocked();
+        return blocked || await isReady();
+      }, { message, timeout }).toBe(true);
+      if (!blocked) {
+        return;
+      }
       await search.checkForGoogleBlock();
-      return await search.rejectCookies.isVisible()
-        || (await search.searchBox.isVisible() && !(await search.consentNotice.isVisible()));
-    }, { message: 'Ожидалось поле поиска или кнопка отказа от cookies' }).toBe(true);
+    }
+  }
+
+  await test.step('Open Google and handle cookie consent', async () => {
+    await search.open(mockData ? localSearchOrigin : 'https://www.google.com');
+    await waitForSearchState(
+      async () => await search.rejectCookies.isVisible()
+        || (await search.searchBox.isVisible() && !(await search.consentNotice.isVisible())),
+      'Expected the search box or the cookie rejection button',
+    );
 
     if (await search.rejectCookies.isVisible()) {
       await search.rejectCookies.click();
-      await expect.poll(async () => {
-        await search.checkForGoogleBlock();
-        return await search.searchBox.isVisible()
-          && !(await search.rejectCookies.isVisible())
-          && !(await search.consentNotice.isVisible());
-      }, { message: 'После отказа от cookies ожидалось доступное поле поиска' }).toBe(true);
+      await waitForSearchState(
+        async () => await search.searchBox.isVisible()
+          && !(await search.rejectCookies.isVisible()) && !(await search.consentNotice.isVisible()),
+        'Expected an available search box after rejecting cookies',
+      );
     }
   });
 
-  await test.step('Отправить запрос и проверить обычную выдачу', async () => {
+  await test.step('Submit the query and verify organic search results', async () => {
     await search.submitQuery(query);
-    await expect.poll(async () => {
-      await search.checkForGoogleBlock();
-      return {
-        displayedQuery: await search.displayedQuery(),
-        hasOrganicLink: await search.organicLinks.first().isVisible(),
-      };
-    }, {
-      message: 'В выдаче ожидались введённый запрос и обычная ссылка с заголовком',
-      timeout: 15_000,
-    }).toEqual({ displayedQuery: query, hasOrganicLink: true });
+    await waitForSearchState(
+      async () => await search.displayedQuery() === query && await search.organicLinks.first().isVisible(),
+      'Expected the submitted query and an organic result with a heading',
+      15_000,
+    );
   });
 
-  await test.step('Открыть статью Automation по ссылке из выдачи', async () => {
-    const wikipediaLink = search.wikipediaLink(article.url, article.title);
-    await expect.poll(async () => {
-      await search.checkForGoogleBlock();
-      return await wikipediaLink.isVisible();
-    }, { message: 'В обычной выдаче не найдена ссылка на английскую статью Wikipedia Automation' })
-      .toBe(true);
+  await test.step('Open the Automation article from the search results', async () => {
+    const findWikipediaLink = () => search.wikipediaLink(article.url, article.title);
+    await waitForSearchState(
+      async () => {
+        const link = await findWikipediaLink();
+        return link.isVisible();
+      },
+      'Expected a link to the Automation article on English Wikipedia in the organic results',
+    );
+    const wikipediaLink = await findWikipediaLink();
     await wikipediaLink.click();
-    await search.checkForGoogleBlock();
-    await expect(page, 'Ожидался адрес статьи Automation в Wikipedia')
-      .toHaveURL((url) => `${url.origin}${url.pathname}` === article.url);
+    await waitForSearchState(async () => {
+      const url = new URL(page.url());
+      return `${url.origin}${url.pathname}` === article.url;
+    }, 'Expected the URL of the Automation article on English Wikipedia');
     await expect(search.articleHeading(article.title)).toBeVisible();
   });
 
-  await test.step('Проверить исторический факт о мельнице Оливера Эванса', async () => {
+  await test.step("Verify the historical fact about Oliver Evans's flour mill", async () => {
     await expect(search.millParagraph,
-      'Абзац должен связывать 1785 год с мельницей Оливера Эванса как первым полностью автоматизированным промышленным процессом',
+      "Expected the paragraph to identify Oliver Evans's 1785 flour mill as the first fully automated industrial process",
     ).toHaveText(millFact, { useInnerText: true });
-    await testInfo.attach('Абзац о мельнице Оливера Эванса', {
+    await testInfo.attach("Paragraph about Oliver Evans's flour mill", {
       body: await search.millParagraph.screenshot(),
       contentType: 'image/png',
     });
