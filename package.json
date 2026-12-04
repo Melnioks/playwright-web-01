@@ -1,0 +1,11 @@
+{
+  "name": "playwright-web-01",
+  "private": true,
+  "scripts": {
+    "install:chromium": "mkdir -p .cache && TMPDIR=\"$PWD/.cache\" PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium --no-shell",
+    "test:local": "mkdir -p .cache && TMPDIR=\"$PWD/.cache\" BREAKPAD_DUMP_LOCATION=\"$PWD/.cache/chromium-crashes\" PLAYWRIGHT_BROWSERS_PATH=0 WEB_01_LOCAL=1 playwright test tests/automation.spec.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}
