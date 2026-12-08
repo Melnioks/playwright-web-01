@@ -1,5 +1,7 @@
 # WEB-01 — Google search and Wikipedia fact check
 
+[Exercise 2 · Data Handling in APIs](https://github.com/Melnioks/sqli-exercise-2-petstore-api) | [Exercise 3 · Working with AI](https://github.com/Melnioks/sqli-exercise-2-petstore-api/tree/main/ai)
+
 Search Google for `automation`, follow the organic result for English Wikipedia’s **Automation** article and verify the year of the first fully automated industrial process.
 
 ## Run
