@@ -39,7 +39,7 @@ Run `npx playwright show-report playwright-report/local` or `npx playwright show
 **Mock coverage.** The test checks the outgoing request. The mock independently requires exactly one `q=automation` and places ads and similar titles before the correct result. The mocks cannot detect changes in live search results, page markup or redirects.
 
 ## CAPTCHA and CI
-- Fail on CAPTCHA by default. Never bypass it or retry automatically.
+- Fail on CAPTCHA by default. `WEB_01_KEEP_BLOCK_PAGE=1` keeps the tab open.
 - `WEB_01_MANUAL_CAPTCHA=1 npm run test:live` allows 120 seconds to solve it.
-- Use `WEB_01_KEEP_BLOCK_PAGE=1` to inspect a blocked tab.
-- In CI, use [`npm run test:local`](#run-offline) and always save `playwright-report/local/`.
+- [CI](.github/workflows/playwright.yml) runs `typecheck` and `test:local` on PRs and pushes to `main`.
+- GitHub saves `playwright-report` for 14 days, even when tests fail.
