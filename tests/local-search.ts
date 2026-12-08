@@ -1,12 +1,9 @@
 import { join } from 'node:path';
 import type { BrowserContext } from '@playwright/test';
 
-export const localSearchOrigin = 'http://web-01.test';
+export type MockTarget = 'same-tab' | 'new-tab';
 
-function searchForm(query = '') {
-  const value = query.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
-    .replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-
+function searchForm(value = '') {
   return `
     <form action="/search" method="get">
       <label for="query">Search</label>
@@ -17,12 +14,19 @@ function searchForm(query = '') {
 
 export async function serveLocalSearch(
   context: BrowserContext,
-  article: { title: string; url: string },
+  baseURL: string,
+  articleURL: string,
+  mode: MockTarget,
 ) {
+  const origin = new URL(baseURL).origin;
+  const result = mode === 'same-tab'
+    ? 'href="/goto?url=english-article"'
+    : `href="/url?q=${encodeURIComponent(articleURL)}" target="_blank"`;
+
   await context.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    const routeTarget = url.origin === localSearchOrigin ? url.pathname : url.href;
+    const routeTarget = url.origin === origin ? url.pathname : url.href;
 
     let content: string;
     switch (`${request.method()} ${routeTarget}`) {
@@ -36,9 +40,15 @@ export async function serveLocalSearch(
       case 'POST /consent/reject':
         content = searchForm();
         break;
-      case 'GET /search':
+      case 'GET /search': {
+        // Keep the fixture contract independent of the value typed by the test.
+        const queries = url.searchParams.getAll('q');
+        if (queries.length !== 1 || queries[0] !== 'automation') {
+          await route.fulfill({ status: 400, body: 'Expected exactly one q=automation' });
+          return;
+        }
         content = `
-          ${searchForm(url.searchParams.get('q') ?? '')}
+          ${searchForm('automation')}
           <main id="rso">
             <section data-text-ad>
               <a href="/goto?url=sponsored">
@@ -54,19 +64,25 @@ export async function serveLocalSearch(
             <a href="/url?q=https://en.wikipedia.org/wiki/Automation_(video_game)">
               <h3>Automation (video game)</h3><span>Wikipedia https://en.wikipedia.org › wiki</span>
             </a>
-            <a href="/goto?url=english-article">
+            <a ${result}>
               <h3>Automation</h3><span>Wikipedia https://en.wikipedia.org › wiki</span>
             </a>
           </main>`;
         break;
+      }
       case 'GET /goto':
-        if (url.searchParams.get('url') !== 'english-article') {
+      case 'GET /url': {
+        const matches = url.pathname === '/goto'
+          ? url.searchParams.get('url') === 'english-article'
+          : url.searchParams.get('q') === articleURL;
+        if (!matches) {
           await route.abort();
           return;
         }
-        content = `<script>location.replace(${JSON.stringify(article.url)})</script>`;
+        content = `<script>location.replace(${JSON.stringify(articleURL)})</script>`;
         break;
-      case `GET ${article.url}`:
+      }
+      case `GET ${articleURL}`:
         await route.fulfill({ path: join(__dirname, 'fixtures', 'automation.html') });
         return;
       default:
