@@ -2,10 +2,14 @@
   "name": "playwright-web-01",
   "private": true,
   "scripts": {
-    "install:chromium": "mkdir -p .cache && TMPDIR=\"$PWD/.cache\" PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium --no-shell",
-    "test:local": "mkdir -p .cache && TMPDIR=\"$PWD/.cache\" BREAKPAD_DUMP_LOCATION=\"$PWD/.cache/chromium-crashes\" PLAYWRIGHT_BROWSERS_PATH=0 WEB_01_LOCAL=1 playwright test tests/automation.spec.ts"
+    "install:chromium": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium --no-shell",
+    "typecheck": "tsc --noEmit",
+    "test:local": "PLAYWRIGHT_BROWSERS_PATH=0 WEB_01_LOCAL=1 playwright test",
+    "test:live": "PLAYWRIGHT_BROWSERS_PATH=0 WEB_01_LOCAL=0 playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2"
+    "@playwright/test": "1.65.2",
+    "@types/node": "20.19.43",
+    "typescript": "5.9.3"
   }
 }
